@@ -1,0 +1,62 @@
+# Night 2 of 3. Jobs run one after another, each continuing on the previous one's files.
+version: 1
+name: v3-night-2
+
+run:
+  max_parallel: 1
+  max_total_usd: 36
+  deadline: "06:30"
+  retry_wait_minutes: 20
+
+model_policy: {router: haiku, simple: sonnet, standard: sonnet, hard: opus}
+
+defaults:
+  sandbox: java
+  mode: single
+  model: auto
+  skills: [v3-endpoint, handoff-notes]
+  timeout_minutes: 100
+  budget_usd: 8
+  max_turns: 250
+  retries: 1
+
+jobs:
+  - id: route-sharing
+    prompt_file: ../prompts/route-sharing.md
+    source:
+      path: ../..
+      exclude: [.nightshift, target, .idea, gwapi.log, gwapi.yaml, k8s]
+    verify: >-
+      check-endpoints 'POST /routes/{guid}/relationships/shared_spaces' 'DELETE /routes/{guid}/relationships/shared_spaces/{space_guid}' 'GET /routes/{guid}/relationships/shared_spaces' 'PATCH /routes/{guid}/relationships/space' 'PATCH /routes/{guid}/destinations/{destination_guid}'
+      && check-all
+
+  - id: instances-stacks
+    prompt_file: ../prompts/instances-stacks.md
+    depends_on: [route-sharing]
+    source: {from: route-sharing}
+    verify: >-
+      check-endpoints 'GET /service_instances/{guid}/relationships/shared_spaces/usage_summary' 'GET /service_instances/{guid}/permissions' 'GET /stacks/{guid}/apps'
+      && check-all
+
+  - id: sidecars
+    prompt_file: ../prompts/sidecars.md
+    depends_on: [instances-stacks]
+    source: {from: instances-stacks}
+    verify: >-
+      check-endpoints 'POST /apps/{guid}/sidecars' 'GET /sidecars/{guid}' 'GET /processes/{guid}/sidecars' 'GET /apps/{guid}/sidecars' 'PATCH /sidecars/{guid}' 'DELETE /sidecars/{guid}'
+      && check-all
+
+  - id: revisions
+    prompt_file: ../prompts/revisions.md
+    depends_on: [sidecars]
+    source: {from: sidecars}
+    verify: >-
+      check-endpoints 'GET /apps/{guid}/revisions' 'GET /apps/{guid}/revisions/deployed' 'GET /revisions/{guid}' 'GET /revisions/{guid}/environment_variables' 'PATCH /revisions/{guid}'
+      && check-all
+
+  - id: night-2-review
+    depends_on: [revisions]
+    source: {from: revisions}
+    prompt_file: ../prompts/review-night-2.md
+    budget_usd: 4
+    verify: test -s REVIEW.md

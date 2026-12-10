@@ -1,0 +1,62 @@
+# Night 1 of 3. Jobs run one after another, each continuing on the previous one's files.
+version: 1
+name: v3-night-1
+
+run:
+  max_parallel: 1
+  max_total_usd: 36
+  deadline: "06:30"
+  retry_wait_minutes: 20
+
+model_policy: {router: haiku, simple: sonnet, standard: sonnet, hard: opus}
+
+defaults:
+  sandbox: java
+  mode: single
+  model: auto
+  skills: [v3-endpoint, handoff-notes]
+  timeout_minutes: 100
+  budget_usd: 8
+  max_turns: 250
+  retries: 1
+
+jobs:
+  - id: usage-events
+    prompt_file: ../prompts/usage-events.md
+    source:
+      path: ../..
+      exclude: [.nightshift, target, .idea, gwapi.log, gwapi.yaml, k8s]
+    verify: >-
+      check-endpoints 'GET /app_usage_events/{guid}' 'GET /app_usage_events' 'POST /app_usage_events/actions/destructively_purge_all_and_reseed' 'GET /service_usage_events/{guid}' 'GET /service_usage_events' 'POST /service_usage_events/actions/destructively_purge_all_and_reseed'
+      && check-all
+
+  - id: env-groups-info
+    prompt_file: ../prompts/env-groups-info.md
+    depends_on: [usage-events]
+    source: {from: usage-events}
+    verify: >-
+      check-endpoints 'GET /environment_variable_groups/{name}' 'PATCH /environment_variable_groups/{name}' 'GET /info' 'GET /info/usage_summary'
+      && check-all
+
+  - id: plan-visibility
+    prompt_file: ../prompts/plan-visibility.md
+    depends_on: [env-groups-info]
+    source: {from: env-groups-info}
+    verify: >-
+      check-endpoints 'GET /service_plans/{guid}/visibility' 'PATCH /service_plans/{guid}/visibility' 'DELETE /service_plans/{guid}/visibility/{org_guid}'
+      && check-all
+
+  - id: orgs-spaces
+    prompt_file: ../prompts/orgs-spaces.md
+    depends_on: [plan-visibility]
+    source: {from: plan-visibility}
+    verify: >-
+      check-endpoints 'GET /spaces/{guid}/features' 'POST /spaces/{guid}/manifest_diff' 'GET /spaces/{guid}/usage_summary' 'GET /spaces/{guid}/users' 'GET /organizations/{guid}/users'
+      && check-all
+
+  - id: night-1-review
+    depends_on: [orgs-spaces]
+    source: {from: orgs-spaces}
+    prompt_file: ../prompts/review-night-1.md
+    budget_usd: 4
+    verify: test -s REVIEW.md

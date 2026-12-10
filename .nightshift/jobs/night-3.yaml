@@ -1,0 +1,62 @@
+# Night 3 of 3. Jobs run one after another, each continuing on the previous one's files.
+version: 1
+name: v3-night-3
+
+run:
+  max_parallel: 1
+  max_total_usd: 36
+  deadline: "06:30"
+  retry_wait_minutes: 20
+
+model_policy: {router: haiku, simple: sonnet, standard: sonnet, hard: opus}
+
+defaults:
+  sandbox: java
+  mode: single
+  model: auto
+  skills: [v3-endpoint, handoff-notes]
+  timeout_minutes: 100
+  budget_usd: 8
+  max_turns: 250
+  retries: 1
+
+jobs:
+  - id: droplets-packages
+    prompt_file: ../prompts/droplets-packages.md
+    source:
+      path: ../..
+      exclude: [.nightshift, target, .idea, gwapi.log, gwapi.yaml, k8s]
+    verify: >-
+      check-endpoints 'PATCH /droplets/{guid}' 'POST /droplets/{guid}/upload' 'GET /droplets/{guid}/download' 'PATCH /packages/{guid}'
+      && check-all
+
+  - id: builds-deployments-tasks
+    prompt_file: ../prompts/builds-deployments-tasks.md
+    depends_on: [droplets-packages]
+    source: {from: droplets-packages}
+    verify: >-
+      check-endpoints 'PATCH /builds/{guid}' 'PATCH /deployments/{guid}' 'POST /deployments/{guid}/actions/continue' 'POST /tasks/{guid}/actions/cancel' 'PATCH /tasks/{guid}'
+      && check-all
+
+  - id: apps-processes
+    prompt_file: ../prompts/apps-processes.md
+    depends_on: [builds-deployments-tasks]
+    source: {from: builds-deployments-tasks}
+    verify: >-
+      check-endpoints 'GET /processes/{guid}/process_instances' 'PATCH /apps/{guid}/processes/{type}' 'GET /apps/{guid}/manifest' 'POST /apps/{guid}/actions/clear_buildpack_cache'
+      && check-all
+
+  - id: route-policies
+    prompt_file: ../prompts/route-policies.md
+    depends_on: [apps-processes]
+    source: {from: apps-processes}
+    verify: >-
+      check-endpoints 'GET /route_policies' 'GET /route_policies/{guid}' 'POST /route_policies' 'PATCH /route_policies/{guid}' 'DELETE /route_policies/{guid}'
+      && check-all
+
+  - id: night-3-review
+    depends_on: [route-policies]
+    source: {from: route-policies}
+    prompt_file: ../prompts/review-night-3.md
+    budget_usd: 4
+    verify: test -s REVIEW.md

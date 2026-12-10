@@ -1,0 +1,10 @@
+# JDK 21 + Maven with all dependencies pre-downloaded. No package hosts: builds run offline.
+provider: rootless-sandbox
+image: cfjc-nightshift:latest
+engine: auto
+network: restricted
+allow_hosts: [api.anthropic.com]
+memory: 10g
+cpus: 4
+pids: 2048
+allow_tools: [Read, Write, Edit, Bash, Glob, Grep, Skill]

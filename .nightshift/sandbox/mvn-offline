@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The image filesystem is read-only: write to /tmp, read dependencies from /opt/m2.
+exec mvn -o -B -Dmaven.repo.local=/tmp/m2 -Dmaven.repo.local.tail=/opt/m2 "$@"

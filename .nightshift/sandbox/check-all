@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Full test suite and format check. Removes target/ afterwards so it never ends up in a patch.
+mvn-offline -q test spotless:check
+status=$?
+find . -name target -type d -prune -exec rm -rf {} +
+exit $status
